@@ -14,7 +14,10 @@ import os
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-SECRET_KEY = os.getenv("SECRET_KEY", "your_super_secret_key")  # Use env in production
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+if len(SECRET_KEY) < 32:
+    raise RuntimeError("Set SECRET_KEY to a fresh random secret of at least 32 characters")
+
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 20
 
@@ -28,7 +31,6 @@ class CreateRequest(BaseModel):
     first_name: str
     last_name: str
     password: str
-    role: str
 
 
 class Token(BaseModel):
@@ -50,20 +52,12 @@ db_dependency = Annotated[Session, Depends(get_db)]
 def authenticate_user(username: str, password: str, db: Session):
     user = db.query(Users).filter(Users.username == username).first()
 
-    print("User from DB:", user)
-
-    if not user:
-        print("User not found")
+    if not user or not user.is_active:
         return False
-
-    print("Entered password:", password)
-    print("Stored hash:", user.hashed_password)
 
     if not bcrypt_context.verify(password, user.hashed_password):
-        print("Password incorrect")
         return False
 
-    print("Authentication success")
     return user
 
 
@@ -101,13 +95,18 @@ async def get_current_user(token: Annotated[str, Depends(oauth2_bearer)]):
 async def create_user(db: db_dependency, create_user_request: CreateRequest):
 
     existing_user = (
-        db.query(Users).filter(Users.username == create_user_request.username).first()
+        db.query(Users)
+        .filter(
+            (Users.username == create_user_request.username)
+            | (Users.email == create_user_request.email)
+        )
+        .first()
     )
 
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Username already registered",
+            detail="Username or email already registered",
         )
 
     create_user_model = Users(
@@ -115,7 +114,7 @@ async def create_user(db: db_dependency, create_user_request: CreateRequest):
         username=create_user_request.username,
         first_name=create_user_request.first_name,
         last_name=create_user_request.last_name,
-        role=create_user_request.role,
+        role="user",
         hashed_password=bcrypt_context.hash(create_user_request.password),
         is_active=True,
     )
@@ -132,7 +131,6 @@ async def login_for_access_token(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()], db: db_dependency
 ):
     user = authenticate_user(form_data.username, form_data.password, db)
-    print(user)
 
     if not user:
         raise HTTPException(

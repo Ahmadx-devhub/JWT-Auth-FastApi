@@ -42,7 +42,11 @@ async def read_All(user: user_dependency, db: db_dependency):
     if user is None:
         raise HTTPException(status_code=401, detail="Authentication Failed")
 
-    return db.query(Users).filter(Users.id == user.get("id")).first()
+    account = db.query(Users).filter(Users.id == user.get("id")).first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    public_fields = ("id", "username", "email", "first_name", "last_name", "is_active", "role", "phone_number")
+    return {key: getattr(account, key) for key in public_fields if hasattr(account, key)}
 
 
 @router.put("/password", status_code=status.HTTP_204_NO_CONTENT)

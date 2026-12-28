@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from typing import Annotated
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -30,11 +30,20 @@ user_dependency = Annotated[dict, Depends(get_current_user)]
 
 
 @router.get("/", status_code=status.HTTP_200_OK)
-async def read_all(user: user_dependency, db: db_dependency):
+async def read_all(
+    user: user_dependency, db: db_dependency,
+    complete: bool | None = None,
+    priority: int | None = Query(None, ge=1, le=5),
+):
     if user is None:
         raise HTTPException(status_code=401, detail="Authentication Failed")
 
-    return db.query(Todos).filter(Todos.owner_id == user.get("id")).all()
+    query = db.query(Todos).filter(Todos.owner_id == user["id"])
+    if complete is not None:
+        query = query.filter(Todos.complete == complete)
+    if priority is not None:
+        query = query.filter(Todos.priority == priority)
+    return query.order_by(Todos.id).all()
 
 
 @router.get("/todo/{todo_id}", status_code=status.HTTP_200_OK)
@@ -69,7 +78,7 @@ async def create_todo(
         raise HTTPException(status_code=401, detail="Authentication Failed")
 
     todo_model = Todos(
-        **todo_request.dict(),
+        **todo_request.model_dump(),
         owner_id=user.get("id"),
     )
 

@@ -32,7 +32,7 @@ user_dependency = Annotated[dict, Depends(get_current_user)]
 @router.get("/todo", status_code=status.HTTP_200_OK)
 async def read_All(user: user_dependency, db: db_dependency):
     if user is None or user.get("user_role") != "admin":
-        raise HTTPException(status_code=401, detail="Authentication Failed")
+        raise HTTPException(status_code=403, detail="Admin access required")
 
     return db.query(Todos).all()
 
@@ -44,12 +44,12 @@ async def delete_todo(
     todo_id: int = Path(gt=0),
 ):
     if user is None or user.get("user_role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
 
-        todo_model = db.query(Todos).filter(Todos.id == todo_id).first()
+    todo_model = db.query(Todos).filter(Todos.id == todo_id).first()
 
     if todo_model is None:
         raise HTTPException(status_code=404, detail="Todo not found")
 
-    db.query(Todos).filter(Todos.id == todo_id).delete()
     db.delete(todo_model)
     db.commit()
