@@ -1,1 +1,1 @@
-SECRET_KEY = "606d8996934dac71719773ba70724f571bd3b473d695cfc431d8a2a98116a5eb"
+# Retired. Configure SECRET_KEY in the process environment, never in this file.
